@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-*
+out
+reference
+.DS_Store
+.eslintcache
+*.log*
