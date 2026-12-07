@@ -4,7 +4,7 @@ import { buildHistory, useAppDispatch, useAppState } from '../store'
 import MessageItem from './MessageItem'
 import PermissionModal from './PermissionModal'
 import ConfigDrawer from './ConfigDrawer'
-import iconUrl from '../assets/icon.png'
+import iconUrl from '../../../../resources/icon.png'
 
 const EXAMPLES = [
   '帮我看看当前目录的项目是干什么的',

@@ -3,6 +3,8 @@ dist
 dist-*
 out
 reference
+build
+.vscode
 .DS_Store
 .eslintcache
 *.log*

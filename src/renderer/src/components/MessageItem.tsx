@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { UiItem, UiToolBlock } from '../../../shared/types'
 import { useAppDispatch } from '../store'
-import iconUrl from '../assets/icon.png'
+import iconUrl from '../../../../resources/icon.png'
 
 function prettyJson(v: unknown): string {
   if (v === undefined || v === null) return ''
