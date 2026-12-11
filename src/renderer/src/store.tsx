@@ -435,6 +435,15 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   }, [state.sessionId, state.items, state.run, state.lockedTitle, persist])
 
   useEffect(() => {
+    const flush = (): void => {
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      persist()
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => window.removeEventListener('beforeunload', flush)
+  }, [persist])
+
+  useEffect(() => {
     const s = stateRef.current
     if (!s.sessionId) return
     const title =
