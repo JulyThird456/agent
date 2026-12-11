@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { writeFileSync } from 'fs'
+import { randomUUID } from 'crypto'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { AgentManager } from './agent'
@@ -8,6 +9,7 @@ import { bridge } from './bridge'
 import { deleteProvider, fetchProviderModels, loadConfig, maskConfig, mergeConfig, newProviderId, saveConfig, testProvider } from './providers'
 import { deleteSession, listSessions, loadSession, renameSession, saveSession } from './sessions'
 import { collectDirFiles, indexInfo, knowledgeStats, rebuildIndex } from './knowledge'
+import { remote } from './remote'
 import type { AgentEvent, ProviderConfig, ReplayMessage, SessionData } from '../shared/types'
 
 let agentManager: AgentManager
@@ -50,8 +52,93 @@ function registerIpc(): void {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send('agent:event', e)
     }
+    remote.push(e)
   }
   agentManager = new AgentManager(broadcast)
+
+  const startAgentFlow = async (
+    prompt: string,
+    history: ReplayMessage[],
+    images: { mediaType: string; data: string }[]
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (agentManager.running) return { ok: false, error: '已有会话在运行' }
+    const cfg = loadConfig()
+    const provider: ProviderConfig | undefined = cfg.providers.find((p) => p.id === cfg.activeProviderId)
+    if (!provider) return { ok: false, error: '未选择有效的模型 provider,请先到设置里配置' }
+    if (!provider.apiKey) return { ok: false, error: `${provider.name} 还没填 API Key,请先到设置里配置` }
+    const knowledgeFiles = cfg.knowledge.enabled ? cfg.knowledge.files : []
+    const embedKey = cfg.providers.find((p) => p.id === 'siliconflow')?.apiKey ?? ''
+    const mirror: ReplayMessage[] = [
+      ...history,
+      {
+        role: 'user',
+        content: [
+          ...images.map((img) => ({
+            type: 'text' as const,
+            text: `[图片:${img.mediaType}]`
+          })),
+          { type: 'text' as const, text: prompt }
+        ].filter((b) => !(b.type === 'text' && b.text === ''))
+      }
+    ]
+    remote.setHistory(mirror)
+    void agentManager.start(
+      prompt,
+      history,
+      images,
+      provider,
+      cfg.workingDir,
+      cfg.autoApprove,
+      cfg.effort,
+      knowledgeFiles,
+      cfg.mcpServers,
+      cfg.systemPrompt,
+      embedKey
+    )
+    return { ok: true }
+  }
+
+  remote.setHandlers({
+    getState: () => {
+      const cfg = loadConfig()
+      const provider = cfg.providers.find((p) => p.id === cfg.activeProviderId)
+      return {
+        running: agentManager.running,
+        provider: provider?.name ?? '',
+        model: provider?.model ?? '',
+        history: remote.getHistory()
+      }
+    },
+    send: (prompt) => startAgentFlow(prompt, remote.getHistory(), []),
+    abort: () => agentManager.abort(),
+    permission: (id, allow, always) => agentManager.respondPermission(id, allow, always)
+  })
+
+  const startRemoteIfEnabled = (): { enabled: boolean; url: string | null } => {
+    const cfg = loadConfig()
+    if (cfg.remote.enabled && cfg.remote.token) {
+      remote.start(cfg.remote.token)
+    } else {
+      remote.stop()
+    }
+    return { enabled: cfg.remote.enabled, url: remote.url }
+  }
+
+  ipcMain.handle('remote:status', () => startRemoteIfEnabled())
+
+  ipcMain.handle('remote:toggle', (_e, enabled: boolean) => {
+    const cfg = loadConfig()
+    cfg.remote.enabled = enabled === true
+    saveConfig(cfg)
+    return startRemoteIfEnabled()
+  })
+
+  ipcMain.handle('remote:resetToken', () => {
+    const cfg = loadConfig()
+    cfg.remote.token = randomUUID().slice(0, 16)
+    saveConfig(cfg)
+    return startRemoteIfEnabled()
+  })
 
   ipcMain.handle('config:get', () => maskConfig(loadConfig()))
 
@@ -104,11 +191,6 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('agent:start', (_e, req: { prompt: string; history: unknown[]; images?: unknown[] }) => {
-    if (agentManager.running) return { ok: false, error: '已有会话在运行' }
-    const cfg = loadConfig()
-    const provider: ProviderConfig | undefined = cfg.providers.find((p) => p.id === cfg.activeProviderId)
-    if (!provider) return { ok: false, error: '未选择有效的模型 provider,请先到设置里配置' }
-    if (!provider.apiKey) return { ok: false, error: `${provider.name} 还没填 API Key,请先到设置里配置` }
     const prompt = typeof req?.prompt === 'string' ? req.prompt : ''
     if (!prompt.trim()) return { ok: false, error: '内容为空' }
     const history = Array.isArray(req?.history) ? (req.history as ReplayMessage[]) : []
@@ -119,22 +201,7 @@ function registerIpc(): void {
         typeof (i as { data?: unknown }).data === 'string' &&
         (i as { data: string }).data.length < 15 * 1024 * 1024
     )
-    const knowledgeFiles = cfg.knowledge.enabled ? cfg.knowledge.files : []
-    const embedKey = cfg.providers.find((p) => p.id === 'siliconflow')?.apiKey ?? ''
-    void agentManager.start(
-      prompt,
-      history,
-      images,
-      provider,
-      cfg.workingDir,
-      cfg.autoApprove,
-      cfg.effort,
-      knowledgeFiles,
-      cfg.mcpServers,
-      cfg.systemPrompt,
-      embedKey
-    )
-    return { ok: true }
+    return startAgentFlow(prompt, history, images)
   })
 
   ipcMain.handle('agent:abort', () => {
@@ -159,6 +226,8 @@ function registerIpc(): void {
     if (typeof title === 'string' && title.trim()) renameSession(id, title.trim())
     return listSessions()
   })
+
+  startRemoteIfEnabled()
 
   ipcMain.handle('file:saveText', async (_e, defaultName: string, content: string) => {
     const res = await dialog.showSaveDialog({

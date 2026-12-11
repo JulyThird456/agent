@@ -1889,6 +1889,57 @@ button {
   border-color: var(--accent);
 }
 
+/* ---------- remote ---------- */
+.remote-box {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.remote-qr {
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.remote-qr img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.remote-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.remote-url {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--dim);
+  word-break: break-all;
+  user-select: text;
+  line-height: 1.6;
+}
+
+.remote-actions {
+  display: flex;
+  gap: 8px;
+}
+
 /* ---------- crash screen ---------- */
 .crash-screen {
   height: 100%;

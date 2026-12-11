@@ -42,6 +42,11 @@ export interface McpServerView {
   enabled: boolean
 }
 
+export interface RemoteConfig {
+  enabled: boolean
+  token: string
+}
+
 export interface AppConfig {
   activeProviderId: string
   workingDir: string
@@ -52,6 +57,7 @@ export interface AppConfig {
   knowledge: KnowledgeConfig
   mcpServers: McpServerEntry[]
   systemPrompt: string
+  remote: RemoteConfig
   providers: ProviderConfig[]
 }
 
@@ -77,6 +83,7 @@ export interface AppConfigView {
   knowledge: KnowledgeConfig
   mcpServers: McpServerView[]
   systemPrompt: string
+  remote: RemoteConfig
   providers: ProviderSummary[]
 }
 
@@ -90,6 +97,7 @@ export interface ConfigPatch {
   knowledge?: KnowledgeConfig
   mcpServers?: McpServerEntry[]
   systemPrompt?: string
+  remote?: RemoteConfig
   providers?: ProviderConfig[]
 }
 
@@ -204,4 +212,7 @@ export interface DesktopApi {
   knowledgeStats(files: string[]): Promise<{ files: number; bytes: number }>
   knowledgeIndexInfo(): Promise<{ chunks: number; mode: 'vector' | 'keyword'; outdated: boolean }>
   rebuildKnowledgeIndex(): Promise<{ ok: boolean; chunks: number; mode: 'vector' | 'keyword' }>
+  remoteStatus(): Promise<{ enabled: boolean; url: string | null }>
+  toggleRemote(enabled: boolean): Promise<{ enabled: boolean; url: string | null }>
+  resetRemoteToken(): Promise<{ enabled: boolean; url: string | null }>
 }

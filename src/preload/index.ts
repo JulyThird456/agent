@@ -29,7 +29,10 @@ const api: DesktopApi = {
   pickKnowledgeDir: () => ipcRenderer.invoke('knowledge:pickDir'),
   knowledgeStats: (files) => ipcRenderer.invoke('knowledge:stats', files),
   knowledgeIndexInfo: () => ipcRenderer.invoke('knowledge:indexInfo'),
-  rebuildKnowledgeIndex: () => ipcRenderer.invoke('knowledge:rebuild')
+  rebuildKnowledgeIndex: () => ipcRenderer.invoke('knowledge:rebuild'),
+  remoteStatus: () => ipcRenderer.invoke('remote:status'),
+  toggleRemote: (enabled) => ipcRenderer.invoke('remote:toggle', enabled),
+  resetRemoteToken: () => ipcRenderer.invoke('remote:resetToken')
 }
 
 if (process.contextIsolated) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
 import type { McpServerEntry, ProviderConfig, ProviderSummary } from '../../../shared/types'
 import { useAppDispatch, useAppState } from '../store'
 
@@ -49,6 +50,8 @@ export default function SettingsModal(): React.JSX.Element | null {
   const [spDraft, setSpDraft] = useState<string | null>(null)
   const [idxInfo, setIdxInfo] = useState<{ chunks: number; mode: 'vector' | 'keyword'; outdated: boolean } | null>(null)
   const [rebuilding, setRebuilding] = useState(false)
+  const [remoteState, setRemoteState] = useState<{ enabled: boolean; url: string | null }>({ enabled: false, url: null })
+  const [qrData, setQrData] = useState<string | null>(null)
 
   const refreshIndexInfo = async (): Promise<void> => {
     setIdxInfo(await window.api.knowledgeIndexInfo())
@@ -63,6 +66,12 @@ export default function SettingsModal(): React.JSX.Element | null {
 
   useEffect(() => {
     if (state.settingsOpen) void refreshIndexInfo()
+    if (state.settingsOpen) {
+      void window.api.remoteStatus().then((r) => {
+        setRemoteState(r)
+        setQrData(null)
+      })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.settingsOpen])
 
@@ -248,6 +257,23 @@ export default function SettingsModal(): React.JSX.Element | null {
     const updated = await window.api.saveConfig({ systemPrompt: spDraft ?? '' })
     dispatch({ type: 'config', cfg: updated })
     setSpDraft(null)
+  }
+
+  const toggleRemote = async (enabled: boolean): Promise<void> => {
+    const r = await window.api.toggleRemote(enabled)
+    setRemoteState(r)
+    setQrData(null)
+  }
+
+  const resetRemoteToken = async (): Promise<void> => {
+    const r = await window.api.resetRemoteToken()
+    setRemoteState(r)
+    setQrData(null)
+  }
+
+  const genQr = async (): Promise<void> => {
+    if (!remoteState.url) return
+    setQrData(await QRCode.toDataURL(remoteState.url, { width: 220, margin: 1 }))
   }
 
   return (
@@ -502,6 +528,40 @@ export default function SettingsModal(): React.JSX.Element | null {
               </button>
             )}
           </div>
+          <div className="extra-section">
+            <div className="extra-head">
+              <span className="extra-title">远程控制(手机)</span>
+              <label className="side-toggle">
+                <input type="checkbox" checked={remoteState.enabled} onChange={(e) => void toggleRemote(e.target.checked)} />
+                <span>{remoteState.enabled ? '已开启' : '未开启'}</span>
+              </label>
+            </div>
+            <div className="extra-hint">
+              手机与电脑连同一 Wi-Fi,扫码即可用手机查看对话、发消息、批准工具调用。仅限局域网使用,请勿将链接暴露到公网
+            </div>
+            {remoteState.enabled && remoteState.url && (
+              <div className="remote-box">
+                <div className="remote-qr">
+                  {qrData ? (
+                    <img src={qrData} alt="二维码" />
+                  ) : (
+                    <button className="btn btn-ghost" onClick={() => void genQr()}>
+                      显示二维码
+                    </button>
+                  )}
+                </div>
+                <div className="remote-info">
+                  <div className="remote-url">{remoteState.url}</div>
+                  <div className="remote-actions">
+                    <button className="btn btn-ghost" onClick={() => void resetRemoteToken()}>
+                      重置密钥
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="extra-section">
             <div className="extra-head">
               <span className="extra-title">系统提示词</span>

@@ -9,7 +9,8 @@ import type {
   McpServerEntry,
   McpServerView,
   ProviderConfig,
-  ProviderSummary
+  ProviderSummary,
+  RemoteConfig
 } from '../shared/types'
 
 const DEFAULT_PROVIDERS: ProviderConfig[] = [
@@ -57,6 +58,7 @@ export function loadConfig(): AppConfig {
     knowledge: { enabled: false, files: [] },
     mcpServers: [],
     systemPrompt: '',
+    remote: { enabled: false, token: '' },
     providers: DEFAULT_PROVIDERS
   }
   try {
@@ -98,6 +100,7 @@ export function loadConfig(): AppConfig {
       knowledge: normalizeKnowledge(saved.knowledge),
       mcpServers: Array.isArray(saved.mcpServers) ? (saved.mcpServers as McpServerEntry[]) : [],
       systemPrompt: typeof saved.systemPrompt === 'string' ? saved.systemPrompt.slice(0, 4000) : '',
+      remote: normalizeRemote(saved.remote),
       providers
     }
   } catch {
@@ -122,6 +125,15 @@ function normalizeKnowledge(k: unknown): KnowledgeConfig {
   return { enabled: false, files: [] }
 }
 
+function normalizeRemote(r: unknown): RemoteConfig {
+  if (r && typeof r === 'object') {
+    const rr = r as { enabled?: unknown; token?: unknown }
+    const token = typeof rr.token === 'string' && rr.token ? rr.token : randomUUID().slice(0, 16)
+    return { enabled: rr.enabled === true, token }
+  }
+  return { enabled: false, token: randomUUID().slice(0, 16) }
+}
+
 export function mergeConfig(patch: {
   activeProviderId?: string
   workingDir?: string
@@ -132,6 +144,7 @@ export function mergeConfig(patch: {
   knowledge?: KnowledgeConfig
   mcpServers?: McpServerEntry[]
   systemPrompt?: string
+  remote?: RemoteConfig
   providers?: ProviderConfig[]
 }): AppConfig {
   const cfg = loadConfig()
@@ -146,6 +159,7 @@ export function mergeConfig(patch: {
     cfg.effort = patch.effort
   }
   if (typeof patch.systemPrompt === 'string') cfg.systemPrompt = patch.systemPrompt.slice(0, 4000)
+  if (patch.remote) cfg.remote = normalizeRemote(patch.remote)
   if (patch.knowledge) cfg.knowledge = normalizeKnowledge(patch.knowledge)
   if (Array.isArray(patch.mcpServers)) {
     for (const m of patch.mcpServers) {
@@ -204,6 +218,7 @@ export function maskConfig(cfg: AppConfig): AppConfigView {
     effort: cfg.effort,
     knowledge: cfg.knowledge,
     systemPrompt: cfg.systemPrompt,
+    remote: cfg.remote,
     mcpServers: cfg.mcpServers.map((m): McpServerView => ({
       id: m.id,
       name: m.name,
