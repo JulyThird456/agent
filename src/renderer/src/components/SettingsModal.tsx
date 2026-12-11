@@ -47,11 +47,24 @@ export default function SettingsModal(): React.JSX.Element | null {
   const [mcpDraft, setMcpDraft] = useState<McpServerEntry | null>(null)
   const [kbStats, setKbStats] = useState<{ files: number; bytes: number }>({ files: 0, bytes: 0 })
   const [spDraft, setSpDraft] = useState<string | null>(null)
+  const [idxInfo, setIdxInfo] = useState<{ chunks: number; mode: 'vector' | 'keyword'; outdated: boolean } | null>(null)
+  const [rebuilding, setRebuilding] = useState(false)
+
+  const refreshIndexInfo = async (): Promise<void> => {
+    setIdxInfo(await window.api.knowledgeIndexInfo())
+  }
 
   useEffect(() => {
     const files = cfg?.knowledge.files ?? []
     void window.api.knowledgeStats(files).then(setKbStats)
+    void refreshIndexInfo()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cfg?.knowledge.files])
+
+  useEffect(() => {
+    if (state.settingsOpen) void refreshIndexInfo()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.settingsOpen])
 
   useEffect(() => {
     if (!state.settingsProviderId || !cfg) return
@@ -157,6 +170,7 @@ export default function SettingsModal(): React.JSX.Element | null {
     const files = [...new Set([...cfg.knowledge.files, ...picked])]
     const updated = await window.api.saveConfig({ knowledge: { enabled: cfg.knowledge.enabled, files } })
     dispatch({ type: 'config', cfg: updated })
+    void rebuildIndex()
   }
 
   const addKnowledgeDir = async (): Promise<void> => {
@@ -166,6 +180,14 @@ export default function SettingsModal(): React.JSX.Element | null {
     const files = [...new Set([...cfg.knowledge.files, ...picked])]
     const updated = await window.api.saveConfig({ knowledge: { enabled: cfg.knowledge.enabled, files } })
     dispatch({ type: 'config', cfg: updated })
+    void rebuildIndex()
+  }
+
+  const rebuildIndex = async (): Promise<void> => {
+    setRebuilding(true)
+    await window.api.rebuildKnowledgeIndex()
+    setRebuilding(false)
+    await refreshIndexInfo()
   }
 
   const removeKnowledgeFile = async (path: string): Promise<void> => {
@@ -322,9 +344,16 @@ export default function SettingsModal(): React.JSX.Element | null {
               </label>
             </div>
             <div className="extra-hint">
-              已收录 {kbStats.files} 个文件 · {(kbStats.bytes / 1024 / 1024).toFixed(2)}MB / 3MB
+              已收录 {kbStats.files} 个文件 · {(kbStats.bytes / 1024 / 1024).toFixed(2)}MB
               <br />
-              单文件 ≤2MB,文本类文件(md/代码等),对话时注入为背景知识;大知识库建议搭配长上下文模型
+              切片 + 向量检索(约 500 字/块):提问时只把最相关的片段注入上下文
+              {idxInfo && (
+                <>
+                  <br />
+                  已索引 {idxInfo.chunks} 块 · 检索方式:{idxInfo.mode === 'vector' ? '向量(硅基流动 bge-m3)' : '关键词(未配硅基流动 Key)'}
+                  {idxInfo.outdated && <span className="idx-outdated"> · 索引已过期</span>}
+                </>
+              )}
             </div>
             {cfg?.knowledge.files.map((f) => (
               <div key={f} className="kb-row" title={f}>
@@ -340,6 +369,13 @@ export default function SettingsModal(): React.JSX.Element | null {
               </button>
               <button className="btn btn-ghost extra-add" onClick={() => void addKnowledgeDir()}>
                 + 添加文件夹
+              </button>
+              <button
+                className="btn btn-ghost extra-add"
+                disabled={rebuilding || kbStats.files === 0}
+                onClick={() => void rebuildIndex()}
+              >
+                {rebuilding ? '重建中…' : '重建索引'}
               </button>
             </div>
           </div>

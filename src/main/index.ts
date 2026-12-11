@@ -7,7 +7,7 @@ import { AgentManager } from './agent'
 import { bridge } from './bridge'
 import { deleteProvider, fetchProviderModels, loadConfig, maskConfig, mergeConfig, newProviderId, saveConfig, testProvider } from './providers'
 import { deleteSession, listSessions, loadSession, renameSession, saveSession } from './sessions'
-import { collectDirFiles, knowledgeStats } from './knowledge'
+import { collectDirFiles, indexInfo, knowledgeStats, rebuildIndex } from './knowledge'
 import type { AgentEvent, ProviderConfig, ReplayMessage, SessionData } from '../shared/types'
 
 let agentManager: AgentManager
@@ -120,6 +120,7 @@ function registerIpc(): void {
         (i as { data: string }).data.length < 15 * 1024 * 1024
     )
     const knowledgeFiles = cfg.knowledge.enabled ? cfg.knowledge.files : []
+    const embedKey = cfg.providers.find((p) => p.id === 'siliconflow')?.apiKey ?? ''
     void agentManager.start(
       prompt,
       history,
@@ -130,7 +131,8 @@ function registerIpc(): void {
       cfg.effort,
       knowledgeFiles,
       cfg.mcpServers,
-      cfg.systemPrompt
+      cfg.systemPrompt,
+      embedKey
     )
     return { ok: true }
   })
@@ -188,6 +190,17 @@ function registerIpc(): void {
 
   ipcMain.handle('knowledge:stats', (_e, files: string[]) => {
     return knowledgeStats(Array.isArray(files) ? files : [])
+  })
+
+  ipcMain.handle('knowledge:indexInfo', () => {
+    const cfg = loadConfig()
+    return indexInfo(cfg.knowledge.files)
+  })
+
+  ipcMain.handle('knowledge:rebuild', async () => {
+    const cfg = loadConfig()
+    const embedKey = cfg.providers.find((p) => p.id === 'siliconflow')?.apiKey ?? ''
+    return rebuildIndex(cfg.knowledge.files, embedKey)
   })
 }
 

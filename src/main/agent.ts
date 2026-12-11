@@ -2,7 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { McpServerConfig, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'crypto'
 import { bridge } from './bridge'
-import { readKnowledge } from './knowledge'
+import { retrieve } from './knowledge'
 import type {
   AgentEvent,
   EffortLevel,
@@ -102,12 +102,11 @@ function buildMcpServers(entries: McpServerEntry[]): Record<string, McpServerCon
   return out
 }
 
-function buildKnowledgePrompt(files: string[]): string | undefined {
-  const chunks = readKnowledge(files)
-  if (chunks.length === 0) return undefined
+function buildKnowledgePrompt(chunks: { name: string; text: string }[]): string {
+  if (chunks.length === 0) return ''
   return [
-    '以下是用户配置的知识库内容,回答相关问题时优先参考这些资料:',
-    ...chunks.map((c) => `【文件:${c.name}】\n${c.content}`)
+    '以下是知识库中与当前问题最相关的内容片段,回答时优先参考并注明来源文件名:',
+    ...chunks.map((c) => `【${c.name}】\n${c.text}`)
   ].join('\n\n---\n\n')
 }
 
@@ -134,7 +133,8 @@ export class AgentManager {
     effort: EffortLevel,
     knowledgeFiles: string[],
     mcpServers: McpServerEntry[],
-    systemPrompt: string
+    systemPrompt: string,
+    embedApiKey: string
   ): Promise<void> {
     if (this.active) return
     this.active = true
@@ -143,10 +143,18 @@ export class AgentManager {
     this.sessionId = randomUUID()
 
     const baseUrl = provider.kind === 'openai' ? bridge.start(provider) : provider.baseUrl
-    const kbPrompt = buildKnowledgePrompt(knowledgeFiles)
-    const customPrompt = systemPrompt.trim()
-    const knowledgePrompt = [customPrompt, kbPrompt].filter(Boolean).join('\n\n')
     const mcp = buildMcpServers(mcpServers)
+
+    let knowledgePrompt = systemPrompt.trim()
+    if (knowledgeFiles.length > 0) {
+      try {
+        const { chunks } = await retrieve(prompt, knowledgeFiles, embedApiKey)
+        const kbText = buildKnowledgePrompt(chunks)
+        knowledgePrompt = [knowledgePrompt, kbText].filter(Boolean).join('\n\n')
+      } catch {
+        /* 知识库检索失败不影响对话 */
+      }
+    }
 
     const sendEvent = (e: AgentEvent): void => {
       try {

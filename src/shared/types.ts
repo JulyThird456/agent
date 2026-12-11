@@ -202,4 +202,6 @@ export interface DesktopApi {
   pickKnowledgeFiles(): Promise<string[]>
   pickKnowledgeDir(): Promise<string[]>
   knowledgeStats(files: string[]): Promise<{ files: number; bytes: number }>
+  knowledgeIndexInfo(): Promise<{ chunks: number; mode: 'vector' | 'keyword'; outdated: boolean }>
+  rebuildKnowledgeIndex(): Promise<{ ok: boolean; chunks: number; mode: 'vector' | 'keyword' }>
 }

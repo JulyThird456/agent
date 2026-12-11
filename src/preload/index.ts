@@ -27,7 +27,9 @@ const api: DesktopApi = {
   saveTextFile: (defaultName, content) => ipcRenderer.invoke('file:saveText', defaultName, content),
   pickKnowledgeFiles: () => ipcRenderer.invoke('knowledge:pick'),
   pickKnowledgeDir: () => ipcRenderer.invoke('knowledge:pickDir'),
-  knowledgeStats: (files) => ipcRenderer.invoke('knowledge:stats', files)
+  knowledgeStats: (files) => ipcRenderer.invoke('knowledge:stats', files),
+  knowledgeIndexInfo: () => ipcRenderer.invoke('knowledge:indexInfo'),
+  rebuildKnowledgeIndex: () => ipcRenderer.invoke('knowledge:rebuild')
 }
 
 if (process.contextIsolated) {

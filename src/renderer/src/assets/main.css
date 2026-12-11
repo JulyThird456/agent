@@ -1805,6 +1805,11 @@ button {
 .extra-add-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.idx-outdated {
+  color: var(--warn);
 }
 
 .mcp-info {
